@@ -1,0 +1,73 @@
+import { env } from "cloudflare:workers";
+import { z } from "zod";
+
+/**
+ * Notes live in Workers KV (the NOTES binding), never in the Worker's memory.
+ * Cloudflare runs many copies of this Worker and may start or stop any of them
+ * between two calls, so only a shared store keeps a note alive for the next call.
+ *
+ * Each note is stored under the key `note:<id>`. Its full JSON is the value, and a
+ * short summary is the key's metadata, so list_notes can show every note without
+ * reading each value.
+ */
+
+export const NOTE_KINDS = ["call", "meeting", "email", "follow_up", "other"] as const;
+
+/** Most keys list_notes reads from KV. Plenty for a demo; step 5 moves real data to Postgres. */
+const MAX_KEYS_SCANNED = 1000;
+
+const KEY_PREFIX = "note:";
+
+// Shared field schemas, reused by the tools so the limits are written once.
+export const noteId = z.uuid().describe('The note\'s id, as returned by create_note or list_notes, for example "3f1c9a2e-8b4d-4c7a-9e21-5d6f0a1b2c3d".');
+export const account = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .describe('The customer account the note is about, for example "Karachi Foods".');
+export const kind = z.enum(NOTE_KINDS).describe("What kind of contact the note records.");
+export const title = z.string().trim().min(1).max(100).describe("A short headline for the note, at most 100 characters.");
+export const body = z.string().trim().min(1).max(2000).describe("The full text of the note, at most 2000 characters.");
+export const createdAt = z.string().describe("When the note was created, as an ISO 8601 UTC timestamp.");
+
+export const noteSchema = z.object({ id: noteId, account, kind, title, body, createdAt });
+export const noteSummarySchema = noteSchema.omit({ body: true });
+
+export type Note = z.infer<typeof noteSchema>;
+export type NoteSummary = z.infer<typeof noteSummarySchema>;
+export type NewNote = Pick<Note, "account" | "kind" | "title" | "body">;
+
+const keyFor = (id: string) => `${KEY_PREFIX}${id}`;
+
+export async function createNote(input: NewNote): Promise<Note> {
+  const note: Note = { id: crypto.randomUUID(), ...input, createdAt: new Date().toISOString() };
+  const summary: NoteSummary = { id: note.id, account: note.account, kind: note.kind, title: note.title, createdAt: note.createdAt };
+  await env.NOTES.put(keyFor(note.id), JSON.stringify(note), { metadata: summary });
+  return note;
+}
+
+export async function getNote(id: string): Promise<Note | null> {
+  return env.NOTES.get<Note>(keyFor(id), "json");
+}
+
+/** Deletes a note and returns it, or returns null when there was no such note. */
+export async function deleteNote(id: string): Promise<Note | null> {
+  const note = await getNote(id);
+  if (note) await env.NOTES.delete(keyFor(id));
+  return note;
+}
+
+/** Summaries of every stored note (up to MAX_KEYS_SCANNED), newest first. */
+export async function listNoteSummaries(): Promise<{ notes: NoteSummary[]; scanLimitReached: boolean }> {
+  const notes: NoteSummary[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await env.NOTES.list<NoteSummary>({ prefix: KEY_PREFIX, cursor, limit: 1000 });
+    for (const key of page.keys) if (key.metadata) notes.push(key.metadata);
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor && notes.length < MAX_KEYS_SCANNED);
+
+  notes.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return { notes, scanLimitReached: cursor !== undefined };
+}

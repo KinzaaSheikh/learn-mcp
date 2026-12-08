@@ -5,5 +5,9 @@
   "main": "src/index.ts",
   // No nodejs_compat flag: Node.js compatibility is on by default for dates from 2026-08-04.
   "compatibility_date": "2026-12-08",
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // The notes, shared by every copy of the Worker. This step's own namespace, never step 01's or step 03's.
+  // Create it with: npx wrangler kv namespace create learn-mcp-step-02-notes
+  // then paste the id it prints below. Local dev and tests use a local copy and don't need the real id.
+  "kv_namespaces": [{ "binding": "NOTES", "id": "REPLACE_WITH_NOTES_NAMESPACE_ID" }]
 }
