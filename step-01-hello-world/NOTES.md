@@ -48,3 +48,11 @@ The Cloudflare account's workers.dev subdomain is `bad-mcp`, so the URL is `http
 ## Versions
 
 agents 0.34.1, @modelcontextprotocol/server 2.4.0 (the exact version `agents` requires), zod 4.6.7, TypeScript 7.0.2 (type-check only), wrangler 4.171.0 (4.170.0 pulled in a package with a high-severity advisory), Vitest 5.1.2, @cloudflare/vitest-plugin 1.10.3, @types/node 26.6.11. Compatibility date 2026-12-01, with no `nodejs_compat` flag.
+
+## Reflection
+
+**Learned:** I didn't know anything about deploying MCPs and cloudflare before
+
+**Hard:** Understanding the server component of building and deploying MCPs
+
+**Next on my own:** understand what cloudflare is, what kind of things it abstracts away, and become better at making MCP servers
