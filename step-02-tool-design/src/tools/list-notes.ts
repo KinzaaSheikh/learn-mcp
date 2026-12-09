@@ -1,13 +1,19 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { account, kind, listNoteSummaries, noteSummarySchema } from "../notes/store";
+import { storeError } from "./errors";
 
 const inputSchema = z.object({
   account: account
     .optional()
     .describe('Only show notes for this customer account, for example "Karachi Foods". Matching ignores upper and lower case. Leave out to include every account.'),
   kind: kind.optional().describe("Only show notes of this kind. Leave out to include every kind."),
-  limit: z.number().int().min(1).max(50).default(20).describe("How many notes to return, newest first. 1 to 50, default 20."),
+  limit: z
+    .number({ error: "must be a whole number from 1 to 50." })
+    .int({ error: "must be a whole number from 1 to 50." })
+    .min(1, { error: "must be at least 1." })
+    .max(50, { error: "can be at most 50. Ask for 50, then narrow with account or kind." })
+    .default(20).describe("How many notes to return, newest first. 1 to 50, default 20."),
 });
 
 const outputSchema = z.object({
@@ -27,7 +33,12 @@ export function registerListNotes(server: McpServer): void {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ account: accountFilter, kind: kindFilter, limit }) => {
-      const { notes } = await listNoteSummaries();
+      let notes;
+      try {
+        ({ notes } = await listNoteSummaries());
+      } catch (error) {
+        return storeError("list_notes", error, "Nothing was changed. Try the same call again in a moment.");
+      }
       const wanted = accountFilter?.toLowerCase();
       const matching = notes.filter(
         (note) => (!wanted || note.account.toLowerCase() === wanted) && (!kindFilter || note.kind === kindFilter),
@@ -35,9 +46,12 @@ export function registerListNotes(server: McpServer): void {
       const shown = matching.slice(0, limit);
       const output = { notes: shown, total: matching.length };
 
+      // An empty result is not an error: the call worked and found nothing.
       const header =
         matching.length === 0
-          ? "No notes match. Use create_note to add one."
+          ? notes.length === 0
+            ? "There are no notes yet. Use create_note to add one."
+            : "No notes match these filters. Try without account or kind, or check the account's spelling."
           : `Showing ${shown.length} of ${matching.length} matching note(s), newest first.`;
       const lines = shown.map((n) => `- ${n.title} (${n.account}, ${n.kind}, ${n.createdAt.slice(0, 10)}) id: ${n.id}`);
 

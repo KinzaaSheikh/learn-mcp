@@ -106,3 +106,39 @@ describe("notes tools over stateless /mcp", () => {
     });
   }
 });
+
+describe("recoverable tool errors", () => {
+  // Each bad call must come back as a normal result with isError: true (not a JSON-RPC
+  // error or a crash), and its text must tell the model how to fix the call.
+  const cases: { name: string; tool: string; args: Record<string, unknown>; says: string[] }[] = [
+    { name: "a malformed id", tool: "get_note", args: { id: "note-7" }, says: ["UUID", "list_notes"] },
+    {
+      name: "an unknown kind",
+      tool: "create_note",
+      args: { account: "Karachi Foods", kind: "phone", title: "Hi", body: "Hi" },
+      says: ["call, meeting, email, follow_up, other"],
+    },
+    {
+      name: "a title that is too long",
+      tool: "create_note",
+      args: { account: "Karachi Foods", title: "x".repeat(101), body: "Hi" },
+      says: ["100 characters", "body"],
+    },
+    { name: "a blank account", tool: "create_note", args: { account: "   ", title: "Hi", body: "Hi" }, says: ["can't be empty"] },
+    { name: "a limit above 50", tool: "list_notes", args: { limit: 500 }, says: ["at most 50"] },
+    { name: "a note that doesn't exist", tool: "get_note", args: { id: crypto.randomUUID() }, says: ["No note has the id", "list_notes"] },
+    { name: "deleting a note that doesn't exist", tool: "delete_note", args: { id: crypto.randomUUID() }, says: ["nothing was deleted", "list_notes"] },
+  ];
+
+  for (const lane of ["modern", "legacy"] as const) {
+    for (const c of cases) {
+      it(`${c.tool} answers ${c.name} with a recoverable ${lane} error`, async () => {
+        const reply = await callTool(lane, c.tool, c.args);
+        expect(reply.status).toBe(200);
+        expect(reply.error).toBeUndefined();
+        expect(reply.result?.isError).toBe(true);
+        for (const text of c.says) expect(reply.result?.content[0]?.text).toContain(text);
+      });
+    }
+  }
+});

@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { account, deleteNote, noteId, title } from "../notes/store";
+import { storeError, toolError } from "./errors";
 
 const inputSchema = z.object({ id: noteId.describe("The id of the note to delete permanently. Call list_notes first if you don't have it.") });
 
@@ -25,12 +26,14 @@ export function registerDeleteNote(server: McpServer): void {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ id }) => {
-      const note = await deleteNote(id);
+      let note;
+      try {
+        note = await deleteNote(id);
+      } catch (error) {
+        return storeError("delete_note", error, "The note may or may not be deleted. Call get_note with the same id to check before trying again.");
+      }
       if (!note) {
-        return {
-          isError: true,
-          content: [{ type: "text", text: `No note has the id ${id}, so nothing was deleted. Call list_notes to see the notes that exist and their ids.` }],
-        };
+        return toolError(`No note has the id ${id}, so nothing was deleted. It may already be gone. Call list_notes to see the notes that exist and their ids.`);
       }
       const output = { id: note.id, account: note.account, title: note.title, deleted: true as const };
       return {

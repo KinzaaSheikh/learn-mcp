@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { account, body, createNote, kind, noteSchema, title } from "../notes/store";
+import { storeError } from "./errors";
 
 const inputSchema = z.object({
   account,
@@ -22,7 +23,13 @@ export function registerCreateNote(server: McpServer): void {
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async (input) => {
-      const note = await createNote(input);
+      let note;
+      try {
+        note = await createNote(input);
+      } catch (error) {
+        // Retrying blindly could save the same note twice, so the model is told to check first.
+        return storeError("create_note", error, "The note may not have been saved. Call list_notes for this account to check before trying again, so it isn't saved twice.");
+      }
       return {
         content: [{ type: "text", text: `Saved note "${note.title}" for ${note.account} with id ${note.id}.` }],
         structuredContent: note,
