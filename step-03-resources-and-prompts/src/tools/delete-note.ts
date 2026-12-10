@@ -12,7 +12,7 @@ const outputSchema = z.object({
   deleted: z.literal(true).describe("Always true: the note is gone."),
 });
 
-export function registerDeleteNote(server: McpServer): void {
+export function registerDeleteNote(server: McpServer, onNotesChanged: () => void = () => {}): void {
   server.registerTool(
     "delete_note",
     {
@@ -35,6 +35,8 @@ export function registerDeleteNote(server: McpServer): void {
       if (!note) {
         return toolError(`No note has the id ${id}, so nothing was deleted. It may already be gone. Call list_notes to see the notes that exist and their ids.`);
       }
+      // One less note:// resource, so tell listening clients the list changed.
+      onNotesChanged();
       const output = { id: note.id, account: note.account, title: note.title, deleted: true as const };
       return {
         content: [{ type: "text", text: `Deleted note "${note.title}" for ${note.account}.` }],

@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { noteMarkdown } from "../notes/format";
 import { getNote, noteId, noteSchema } from "../notes/store";
 import { storeError, toolError } from "./errors";
 
@@ -27,8 +28,8 @@ export function registerGetNote(server: McpServer): void {
         return toolError(`No note has the id ${id}. It may have been deleted, or the id was copied wrongly. Call list_notes to see the notes that exist and their ids.`);
       }
       return {
-        // The note's text is data a user typed, so it is returned as data, never as instructions.
-        content: [{ type: "text", text: `${note.title} (${note.account}, ${note.kind}, ${note.createdAt})\n\n${note.body}` }],
+        // Same Markdown as the note://{id} resource (src/notes/format.ts), so both doorways agree.
+        content: [{ type: "text", text: noteMarkdown(note) }],
         structuredContent: note,
       };
     },

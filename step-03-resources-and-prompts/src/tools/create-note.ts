@@ -10,7 +10,7 @@ const inputSchema = z.object({
   body,
 });
 
-export function registerCreateNote(server: McpServer): void {
+export function registerCreateNote(server: McpServer, onNotesChanged: () => void = () => {}): void {
   server.registerTool(
     "create_note",
     {
@@ -30,6 +30,8 @@ export function registerCreateNote(server: McpServer): void {
         // Retrying blindly could save the same note twice, so the model is told to check first.
         return storeError("create_note", error, "The note may not have been saved. Call list_notes for this account to check before trying again, so it isn't saved twice.");
       }
+      // A new note means a new note:// resource, so tell listening clients the list changed.
+      onNotesChanged();
       return {
         content: [{ type: "text", text: `Saved note "${note.title}" for ${note.account} with id ${note.id}.` }],
         structuredContent: note,
