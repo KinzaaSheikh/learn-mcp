@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Each bootcamp step deploys as its own Worker, so earlier steps stay live while they are graded.
+  "name": "learn-mcp-step-04",
+  "main": "src/index.ts",
+  // No nodejs_compat flag: Node.js compatibility is on by default for dates from 2026-08-04.
+  "compatibility_date": "2026-12-12",
+  "observability": { "enabled": true },
+  // The notes, shared by every copy of the Worker. This step's own namespace, never step 03's or step 05's.
+  // Created with: npx wrangler kv namespace create learn-mcp-step-04-notes (id below). Local dev and tests use a local copy and don't need the real id.
+  "kv_namespaces": [{ "binding": "NOTES", "id": "REPLACE_WITH_STEP_04_NOTES_NAMESPACE_ID" }]
+}
