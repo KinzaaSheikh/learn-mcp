@@ -88,3 +88,12 @@ The question for each feature is **who should decide when it's used**, and **doe
 3. **Keep `get_note` beside `note://{id}`.** It looks like duplication, but removing it would break reading a note in clients that don't show resources (practice question 7).
 4. **Don't turn `list_notes` into a resource.** `resources/list` already lets a user browse notes. Filtering by account or kind is a choice the model makes from the conversation, which is a tool's job.
 5. **When sign-in arrives (step 04), check the owner on every read.** `note://{id}` is an address, not a permission. Both `get_note` and the resource must check that the caller owns the note, and answer "not found" otherwise (practice question 6).
+
+## Connected clients
+
+Connector `learn-mcp-step-03` (no authentication), added beside the step 01 and step 02 connectors. Step 02 was switched off in the test chats, because both servers have tools with the same names.
+
+- **claude.ai** (`claude.png`): attached "Karachi Foods: Send price list" from the **+** menu and asked "What does Ali want?". Claude answered without calling any MCP tool, because the note was already in the chat. claude.ai turns an attached resource into a file and reads it.
+- **claude.ai, prompt** (`claude-prompt.png`): **+ → Plugins → Summarize my notes** (prompts appear in the Plugins list, not in the Connectors submenu). The prompt's message arrived as an attachment (`summarize_notes_text`), and Claude then called `list_notes` (Karachi Foods) and `get_note` on step 03, and wrote the 7-day summary with follow-ups.
+- **Claude Desktop**: the connector syncs from the account, same menus as claude.ai.
+- **ChatGPT** (`chatgpt.png`): developer-mode connector. ChatGPT used the tools (`list_notes`, then `get_note`) and found the one note, but showed no way to attach resources or pick the prompt.
