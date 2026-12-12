@@ -97,3 +97,11 @@ Connector `learn-mcp-step-03` (no authentication), added beside the step 01 and 
 - **claude.ai, prompt** (`claude-prompt.png`): **+ → Plugins → Summarize my notes** (prompts appear in the Plugins list, not in the Connectors submenu). The prompt's message arrived as an attachment (`summarize_notes_text`), and Claude then called `list_notes` (Karachi Foods) and `get_note` on step 03, and wrote the 7-day summary with follow-ups.
 - **Claude Desktop**: the connector syncs from the account, same menus as claude.ai.
 - **ChatGPT** (`chatgpt.png`): developer-mode connector. ChatGPT used the tools (`list_notes`, then `get_note`) and found the one note, but showed no way to attach resources or pick the prompt.
+
+## Reflection
+
+**Learned:** I learned how to give AI consistent information
+
+**Hard:** What I found hard was the github merge issues. I accidentally merged into the main of panaversity while I wanted to merge with the main branch of my own local fork, but I learned important github concepts while fixing that
+
+**Next on my own:** Next on my own I want to learn the MCP tools properly using their own docs
