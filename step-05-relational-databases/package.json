@@ -1,0 +1,40 @@
+{
+  "name": "learn-mcp-step-05",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "deploy": "cf deploy",
+    "typecheck": "cf workers types && tsc",
+    "test": "vitest run",
+    "migrate": "node --env-file-if-exists=.dev.vars scripts/migrate.ts",
+    "db:test:start": "docker run -d --name learn-mcp-test-postgres -e POSTGRES_PASSWORD=postgres -p 54329:5432 postgres:17",
+    "db:test:stop": "docker rm -f learn-mcp-test-postgres",
+    "sql": "node --env-file-if-exists=.dev.vars scripts/sql.ts",
+    "seed": "node --env-file-if-exists=.dev.vars scripts/seed-my-company.ts"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "1.7.30",
+    "@better-auth/core": "1.7.30",
+    "@better-auth/mcp": "1.7.30",
+    "@better-auth/oauth-provider": "1.7.30",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.34.1",
+    "better-auth": "1.7.30",
+    "better-call": "1.4.5",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.3",
+    "@cloudflare/vitest-plugin": "1.10.3",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "auth": "1.7.30",
+    "cf": "1.1.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vitest": "5.1.2"
+  }
+}
