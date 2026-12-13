@@ -49,10 +49,10 @@ const CONTINUE_SCRIPT = `
 
 const PAGES: Record<string, { title: string; body: string; script: string }> = {
 	"/sign-in": {
-		title: "Sign in to Stockroom notes",
+		title: "Sign in to Stockroom sales",
 		body: `
-      <h1>Sign in to Stockroom notes</h1>
-      <p class="muted">Your AI app wants to connect to your notes. Sign in to continue.</p>
+      <h1>Sign in to Stockroom sales</h1>
+      <p class="muted">Your AI app wants to connect to your sales data. Sign in to continue.</p>
       <form id="form">
         <label id="name-label" hidden>Your name <input id="name" autocomplete="name"></label>
         <label>Email <input id="email" type="email" required autocomplete="email"></label>
@@ -81,10 +81,10 @@ const PAGES: Record<string, { title: string; body: string; script: string }> = {
       });`,
 	},
 	"/consent": {
-		title: "Allow access to Stockroom notes",
+		title: "Allow access to Stockroom sales",
 		body: `
-      <h1>Allow <span id="client">this app</span> to use your notes?</h1>
-      <p class="muted">It will be able to read, create and delete your notes in your company, as you.</p>
+      <h1>Allow <span id="client">this app</span> to use your sales data?</h1>
+      <p class="muted">It will be able to read your company's sales data, as you.</p>
       <p class="muted">Requested access: <span id="scopes"></span></p>
       <p class="error" id="error" role="alert"></p>
       <button id="allow">Allow</button> <button id="deny">Deny</button>`,

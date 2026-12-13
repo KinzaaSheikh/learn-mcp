@@ -4,3 +4,8 @@
 # Better Auth's secret: signs session cookies and encrypts secrets at rest. Make a fresh random
 # value for every step (for example: node -e "console.log(crypto.randomBytes(32).toString('base64url'))").
 BETTER_AUTH_SECRET=replace-with-a-long-random-value
+
+# Your Neon dev branch's connection string (Neon console, Connect, choose the dev branch).
+# npm run dev and npm run migrate use it. The deployed Worker uses the step-05 branch, set with
+# cf workers secrets update DATABASE_URL. Never commit a real connection string.
+DATABASE_URL=postgresql://user:password@ep-example-123456.ap-southeast-1.aws.neon.tech/neondb?sslmode=verify-full

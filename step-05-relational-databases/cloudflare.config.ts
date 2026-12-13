@@ -16,12 +16,11 @@ export default defineConfig(({ mode }) => ({
 			enabled: true,
 		},
 		env: {
-			// TEMPORARY, local only: the step 04 notes tools still use this binding until step 05 replaces
-			// them with Neon sales data. It deliberately has no real namespace ID, so this step never shares
-			// step 04's notes. Remove the binding (and the notes code) before the first deploy.
-			NOTES: bindings.kv({
-				id: "local-only-remove-before-deploy",
-			}),
+			// The business database: Neon Postgres, the step-05 branch when deployed. A secret, because
+			// the connection string holds the database password: locally it comes from .dev.vars (your
+			// dev branch), and when deployed from a Worker secret (cf workers secrets update DATABASE_URL,
+			// run by you in your own terminal). Step 6 replaces it with Hyperdrive.
+			DATABASE_URL: bindings.secret(),
 			// Better Auth's database: users, sessions, companies, members and OAuth clients. Auth data only;
 			// business data goes to Neon from step 5. This step's own database, never another step's.
 			// Created with: cf d1 create --name learn-mcp-step-05-auth. Local dev and tests use a local copy.

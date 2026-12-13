@@ -92,7 +92,7 @@ export function buildAuth(config: AuthConfig) {
 	const isDeployed = new URL(config.baseURL).protocol === "https:";
 
 	const auth = betterAuth({
-		appName: "Stockroom notes (learn-mcp step 05)",
+		appName: "Stockroom sales (learn-mcp step 05)",
 		baseURL: config.baseURL,
 		secret: config.secret,
 		database: config.database,

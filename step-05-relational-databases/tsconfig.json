@@ -8,8 +8,9 @@
     "strict": true,
     "noEmit": true,
     "isolatedModules": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", ".cloudflare/types"]
+  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", ".cloudflare/types"]
 }

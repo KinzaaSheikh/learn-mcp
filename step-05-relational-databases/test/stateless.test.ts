@@ -62,87 +62,23 @@ async function readMessage(response: Response): Promise<RpcMessage> {
   return JSON.parse(json) as RpcMessage;
 }
 
-describe("notes tools over stateless /mcp", () => {
-  // Run the same checks for both kinds of client the handler accepts.
+describe("tools over stateless /mcp", () => {
+  // Run the same check for both kinds of client the handler accepts. The sales tools get
+  // their own stateless and error tests once they exist; who_am_i keeps the transport covered.
   for (const lane of ["modern", "legacy"] as const) {
-    it(`keeps 20 concurrent ${lane} create_note calls apart`, async () => {
-      const titles = Array.from({ length: 20 }, (_, i) => `Call ${i + 1}`);
-
+    it(`keeps 20 concurrent ${lane} who_am_i calls apart`, async () => {
       // Fire every request at once, so they overlap inside the same Worker isolate.
-      const replies = await Promise.all(
-        titles.map((title) => callTool(lane, "create_note", { account: "Karachi Foods", kind: "call", title, body: `Notes for ${title}` })),
-      );
+      const replies = await Promise.all(Array.from({ length: 20 }, () => callTool(lane, "who_am_i", {})));
+      const me = (await sharedConnection()).userId;
 
-      for (const [i, reply] of replies.entries()) {
+      for (const reply of replies) {
         expect(reply.status).toBe(200);
-        // The JSON-RPC id and the saved note must both belong to this request, never a neighbour's.
+        // The JSON-RPC id must belong to this request, never a neighbour's.
         expect(reply.error).toBeUndefined();
         expect(reply.id).toBe(reply.sentId);
         expect(reply.result?.isError).toBeFalsy();
-        expect(reply.result?.structuredContent?.title).toBe(titles[i]);
+        expect(reply.result?.structuredContent?.userId).toBe(me);
       }
     });
-
-    it(`creates, lists, reads and deletes a note across separate ${lane} requests`, async () => {
-      const created = await callTool(lane, "create_note", {
-        account: "Lahore Traders",
-        kind: "follow_up",
-        title: "Send price list",
-        body: "Ali wants the price list on Friday.",
-      });
-      const id = created.result?.structuredContent?.id as string;
-      expect(id).toMatch(/^[0-9a-f-]{36}$/);
-
-      // A later, separate request finds the note, because it lives in KV and not in memory.
-      const listed = await callTool(lane, "list_notes", { account: "lahore traders" });
-      expect(listed.result?.structuredContent?.total).toBe(1);
-
-      const read = await callTool(lane, "get_note", { id });
-      expect(read.result?.structuredContent?.body).toBe("Ali wants the price list on Friday.");
-
-      const deleted = await callTool(lane, "delete_note", { id });
-      expect(deleted.result?.structuredContent?.deleted).toBe(true);
-
-      // Once deleted, reading it again is a recoverable tool error, not a crash.
-      const missing = await callTool(lane, "get_note", { id });
-      expect(missing.result?.isError).toBe(true);
-      expect(missing.result?.content[0]?.text).toContain("list_notes");
-    });
-  }
-});
-
-describe("recoverable tool errors", () => {
-  // Each bad call must come back as a normal result with isError: true (not a JSON-RPC
-  // error or a crash), and its text must tell the model how to fix the call.
-  const cases: { name: string; tool: string; args: Record<string, unknown>; says: string[] }[] = [
-    { name: "a malformed id", tool: "get_note", args: { id: "note-7" }, says: ["UUID", "list_notes"] },
-    {
-      name: "an unknown kind",
-      tool: "create_note",
-      args: { account: "Karachi Foods", kind: "phone", title: "Hi", body: "Hi" },
-      says: ["call, meeting, email, follow_up, other"],
-    },
-    {
-      name: "a title that is too long",
-      tool: "create_note",
-      args: { account: "Karachi Foods", title: "x".repeat(101), body: "Hi" },
-      says: ["100 characters", "body"],
-    },
-    { name: "a blank account", tool: "create_note", args: { account: "   ", title: "Hi", body: "Hi" }, says: ["can't be empty"] },
-    { name: "a limit above 50", tool: "list_notes", args: { limit: 500 }, says: ["at most 50"] },
-    { name: "a note that doesn't exist", tool: "get_note", args: { id: crypto.randomUUID() }, says: ["No note has the id", "list_notes"] },
-    { name: "deleting a note that doesn't exist", tool: "delete_note", args: { id: crypto.randomUUID() }, says: ["nothing was deleted", "list_notes"] },
-  ];
-
-  for (const lane of ["modern", "legacy"] as const) {
-    for (const c of cases) {
-      it(`${c.tool} answers ${c.name} with a recoverable ${lane} error`, async () => {
-        const reply = await callTool(lane, c.tool, c.args);
-        expect(reply.status).toBe(200);
-        expect(reply.error).toBeUndefined();
-        expect(reply.result?.isError).toBe(true);
-        for (const text of c.says) expect(reply.result?.content[0]?.text).toContain(text);
-      });
-    }
   }
 });

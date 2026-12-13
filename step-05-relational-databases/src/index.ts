@@ -8,14 +8,7 @@ import { createServer } from "./server";
 
 // Created once, when the Worker starts. The handler itself holds no request
 // data: it calls createServer() to build a fresh McpServer for every request.
-//
-// When a note is created or deleted, the tools call onNotesChanged, which publishes
-// notifications/resources/list_changed to every client that holds a subscriptions/listen
-// stream open on THIS handler (in this copy of the Worker). See NOTES.md for why that's fine here.
-const mcpHandler = createMcpHandler(
-  () => createServer({ onNotesChanged: () => mcpHandler.notify.resourcesChanged() }),
-  { route: "/mcp" },
-);
+const mcpHandler = createMcpHandler(() => createServer(), { route: "/mcp" });
 
 /**
  * Gives the MCP handler the caller's identity as `ctx.props`. The handler makes props

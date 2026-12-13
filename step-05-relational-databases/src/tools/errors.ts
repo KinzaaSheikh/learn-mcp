@@ -10,11 +10,12 @@ export function toolError(text: string): CallToolResult {
 }
 
 /**
- * For failures we didn't expect, such as Workers KV not answering. The real error goes to
+ * For failures we didn't expect, such as D1 or Neon not answering. The real error goes to
  * the Worker's logs (observability is on in cloudflare.config.ts), never to the model, because it
- * can hold internal details. The model gets a plain message with a safe next step.
+ * can hold internal details such as table names or the database host. The model gets a plain
+ * message with a safe next step.
  */
 export function storeError(tool: string, error: unknown, nextStep: string): CallToolResult {
-  console.error(`${tool}: notes store error`, error);
-  return toolError(`The notes store didn't respond, so ${tool} couldn't finish. ${nextStep}`);
+  console.error(`${tool}: database error`, error);
+  return toolError(`The database didn't respond, so ${tool} couldn't finish. ${nextStep}`);
 }
