@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { getIdentity } from "../auth/identity";
 import { account, kind, listNoteSummaries, noteSummarySchema } from "../notes/store";
 import { storeError } from "./errors";
 
@@ -27,15 +28,17 @@ export function registerListNotes(server: McpServer): void {
     {
       title: "List account notes",
       description:
-        "List saved account notes, newest first, optionally for one customer account or one kind of contact. Returns each note's id, account, kind, title and date, but not its full text: use get_note with an id to read a note in full. Use this when the user asks what notes exist, what was noted about a customer, or needs a note's id.",
+        "List the user's own saved account notes, newest first, optionally for one customer account or one kind of contact. Returns each note's id, account, kind, title and date, but not its full text: use get_note with an id to read a note in full. Use this when the user asks what notes exist, what was noted about a customer, or needs a note's id.",
       inputSchema,
       outputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ account: accountFilter, kind: kindFilter, limit }) => {
+      // Whose notes: from the verified token and the membership table, never from the arguments.
+      const owner = getIdentity();
       let notes;
       try {
-        ({ notes } = await listNoteSummaries());
+        ({ notes } = await listNoteSummaries(owner));
       } catch (error) {
         return storeError("list_notes", error, "Nothing was changed. Try the same call again in a moment.");
       }

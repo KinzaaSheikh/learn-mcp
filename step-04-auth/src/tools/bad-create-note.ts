@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { getIdentity } from "../auth/identity";
 import { createNote } from "../notes/store";
 
 /**
@@ -26,7 +27,7 @@ export function registerBadCreateNote(server: McpServer): void {
     async ({ data }) => {
       // Whatever arrived (a string, an object, nothing) gets squashed into text.
       const text = typeof data === "string" ? data : JSON.stringify(data ?? "");
-      await createNote({
+      await createNote(getIdentity(), {
         account: "unknown",
         kind: "other",
         title: text.slice(0, 100) || "untitled",

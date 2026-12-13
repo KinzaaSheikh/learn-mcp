@@ -1,5 +1,6 @@
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { sharedConnection } from "./helpers/oauth";
 
 const PROTOCOL_VERSION = "2026-07-28";
 
@@ -24,6 +25,8 @@ async function callTool(lane: Lane, name: string, args: Record<string, unknown>)
   const headers: Record<string, string> = {
     // The handler checks Host against localhost and workers.dev, and an in-process fetch sets none.
     host: "localhost",
+    // /mcp requires sign-in since step 4: a real token from the OAuth flow (test/helpers/oauth.ts).
+    authorization: `Bearer ${(await sharedConnection()).accessToken}`,
     "content-type": "application/json",
     accept: "application/json, text/event-stream",
   };
@@ -41,7 +44,8 @@ async function callTool(lane: Lane, name: string, args: Record<string, unknown>)
     };
   }
 
-  const response = await exports.default.fetch("http://localhost/mcp", {
+  // cf's generated types mark the default export as optional; src/index.ts always defines it.
+  const response = await exports.default!.fetch("http://localhost/mcp", {
     method: "POST",
     headers,
     body: JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params }),

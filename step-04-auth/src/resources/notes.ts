@@ -1,5 +1,6 @@
 import { ResourceNotFoundError, ResourceTemplate, type McpServer } from "@modelcontextprotocol/server";
 import { noteMarkdown } from "../notes/format";
+import { getIdentity } from "../auth/identity";
 import { getNote, listNoteSummaries, noteId as noteIdSchema } from "../notes/store";
 
 /**
@@ -24,7 +25,7 @@ export function registerNoteResources(server: McpServer): void {
       // resources/list: one entry per note, newest first. Reuses the same KV metadata as
       // list_notes, so listing never reads every note's full text.
       list: async () => {
-        const { notes } = await listNoteSummaries();
+        const { notes } = await listNoteSummaries(getIdentity());
         return {
           resources: notes.map((n) => ({
             uri: noteUri(n.id),
@@ -49,7 +50,7 @@ export function registerNoteResources(server: McpServer): void {
       // Unlike a tool (which returns isError for the model to read), a missing resource is a
       // JSON-RPC error: the spec says -32602, and never an empty `contents` array.
       if (!parsed.success) throw new ResourceNotFoundError(uri.href, `No note at ${uri.href}: the id must be a note UUID.`);
-      const note = await getNote(parsed.data);
+      const note = await getNote(getIdentity(), parsed.data);
       if (!note) throw new ResourceNotFoundError(uri.href, `No note at ${uri.href}. It may have been deleted.`);
       return {
         contents: [{ uri: uri.href, mimeType: "text/markdown", text: noteMarkdown(note) }],

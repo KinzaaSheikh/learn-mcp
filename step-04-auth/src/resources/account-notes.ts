@@ -1,5 +1,6 @@
 import { ResourceNotFoundError, ResourceTemplate, type McpServer } from "@modelcontextprotocol/server";
 import { noteMarkdown } from "../notes/format";
+import { getIdentity } from "../auth/identity";
 import { getNote, listNoteSummaries } from "../notes/store";
 
 /**
@@ -25,7 +26,7 @@ export function registerAccountNotesResource(server: McpServer): void {
     new ResourceTemplate("notes://account/{account}", {
       // resources/list: one entry per account that has at least one note.
       list: async () => {
-        const { notes } = await listNoteSummaries();
+        const { notes } = await listNoteSummaries(getIdentity());
         // Accounts match ignoring case (like list_notes), so "karachi foods" and "Karachi Foods" are one
         // account. Notes are newest first, so the name shown is the one used most recently.
         const accounts = new Map<string, { name: string; count: number; latest: string }>();
@@ -61,14 +62,16 @@ export function registerAccountNotesResource(server: McpServer): void {
       } catch {
         name = ""; // broken %-encoding: treated like an unknown account
       }
-      const { notes } = await listNoteSummaries();
+      // Only the caller's own notes: the owner comes from their verified identity.
+      const owner = getIdentity();
+      const { notes } = await listNoteSummaries(owner);
       const wanted = name.toLowerCase();
       const matching = name ? notes.filter((n) => n.account.toLowerCase() === wanted) : [];
       // No notes means no such account resource: a JSON-RPC error, never an empty document.
       if (matching.length === 0) throw new ResourceNotFoundError(uri.href, `No notes for the account "${name}".`);
 
       const shown = matching.slice(0, MAX_NOTES_PER_ACCOUNT);
-      const full = (await Promise.all(shown.map((n) => getNote(n.id)))).filter((n) => n !== null);
+      const full = (await Promise.all(shown.map((n) => getNote(owner, n.id)))).filter((n) => n !== null);
       const header = [
         `# Notes for ${matching[0].account}`,
         "",
