@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { noteMarkdown } from "../notes/format";
+import { getIdentity } from "../auth/identity";
 import { getNote, noteId, noteSchema } from "../notes/store";
 import { storeError, toolError } from "./errors";
 
@@ -18,9 +19,11 @@ export function registerGetNote(server: McpServer): void {
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ id }) => {
+      // Whose notes: from the verified token and the membership table, never from the arguments.
+      const owner = getIdentity();
       let note;
       try {
-        note = await getNote(id);
+        note = await getNote(owner, id);
       } catch (error) {
         return storeError("get_note", error, "Nothing was changed. Try the same call again in a moment.");
       }

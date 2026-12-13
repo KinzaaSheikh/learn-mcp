@@ -1,5 +1,6 @@
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+import { sharedConnection } from "./helpers/oauth";
 
 const PROTOCOL_VERSION = "2026-07-28";
 let nextId = 1000;
@@ -10,6 +11,8 @@ type RpcReply = { id?: number; result?: any; error?: { code: number; message: st
 async function rpc(method: string, params: Record<string, unknown> = {}, name?: string): Promise<RpcReply> {
   const headers: Record<string, string> = {
     host: "localhost",
+    // /mcp requires sign-in since step 4: a real token from the OAuth flow (test/helpers/oauth.ts).
+    authorization: `Bearer ${(await sharedConnection()).accessToken}`,
     "content-type": "application/json",
     accept: "application/json, text/event-stream",
     "mcp-protocol-version": PROTOCOL_VERSION,
@@ -25,7 +28,8 @@ async function rpc(method: string, params: Record<string, unknown> = {}, name?: 
       _meta: { "io.modelcontextprotocol/protocolVersion": PROTOCOL_VERSION, "io.modelcontextprotocol/clientCapabilities": {} },
     },
   };
-  const response = await exports.default.fetch("http://localhost/mcp", { method: "POST", headers, body: JSON.stringify(body) });
+  // cf's generated types mark the default export as optional; src/index.ts always defines it.
+  const response = await exports.default!.fetch("http://localhost/mcp", { method: "POST", headers, body: JSON.stringify(body) });
   const text = await response.text();
   const json = text.startsWith("{") ? text : (text.split("\n").find((l) => l.startsWith("data: ")) ?? "{}").slice(6);
   return JSON.parse(json);

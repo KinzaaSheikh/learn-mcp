@@ -11,7 +11,7 @@ export function toolError(text: string): CallToolResult {
 
 /**
  * For failures we didn't expect, such as Workers KV not answering. The real error goes to
- * the Worker's logs (observability is on in wrangler.jsonc), never to the model, because it
+ * the Worker's logs (observability is on in cloudflare.config.ts), never to the model, because it
  * can hold internal details. The model gets a plain message with a safe next step.
  */
 export function storeError(tool: string, error: unknown, nextStep: string): CallToolResult {

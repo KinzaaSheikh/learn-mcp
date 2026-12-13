@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { getIdentity } from "../auth/identity";
 import { account, body, createNote, kind, noteSchema, title } from "../notes/store";
 import { storeError } from "./errors";
 
@@ -23,9 +24,11 @@ export function registerCreateNote(server: McpServer, onNotesChanged: () => void
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
     async (input) => {
+      // Whose notes: from the verified token and the membership table, never from the arguments.
+      const owner = getIdentity();
       let note;
       try {
-        note = await createNote(input);
+        note = await createNote(owner, input);
       } catch (error) {
         // Retrying blindly could save the same note twice, so the model is told to check first.
         return storeError("create_note", error, "The note may not have been saved. Call list_notes for this account to check before trying again, so it isn't saved twice.");

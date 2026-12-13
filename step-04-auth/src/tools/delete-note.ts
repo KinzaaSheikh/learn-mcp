@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { getIdentity } from "../auth/identity";
 import { account, deleteNote, noteId, title } from "../notes/store";
 import { storeError, toolError } from "./errors";
 
@@ -26,9 +27,11 @@ export function registerDeleteNote(server: McpServer, onNotesChanged: () => void
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ id }) => {
+      // Whose notes: from the verified token and the membership table, never from the arguments.
+      const owner = getIdentity();
       let note;
       try {
-        note = await deleteNote(id);
+        note = await deleteNote(owner, id);
       } catch (error) {
         return storeError("delete_note", error, "The note may or may not be deleted. Call get_note with the same id to check before trying again.");
       }

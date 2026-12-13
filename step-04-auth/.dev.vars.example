@@ -1,3 +1,6 @@
-# Local secrets for `wrangler dev` go in .dev.vars (never committed).
-# Step 04 adds the Better Auth secrets here (filled in later in this step).
-# EXAMPLE_API_KEY=replace-me
+# Local secrets for `cf dev` go in .dev.vars (never committed). Copy this file to .dev.vars
+# and replace the placeholder.
+#
+# Better Auth's secret: signs session cookies and encrypts secrets at rest. Make a fresh random
+# value for every step (for example: node -e "console.log(crypto.randomBytes(32).toString('base64url'))").
+BETTER_AUTH_SECRET=replace-with-a-long-random-value
