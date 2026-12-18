@@ -1,0 +1,13 @@
+{
+  "name": "learn-mcp-step-07-enterprise-demo-db",
+  "origin": {
+    "host": "ep-muddy-sky-bim3ggbb.c-5.ap-southeast-1.aws.neon.tech",
+    "port": 5432,
+    "database": "neondb",
+    "user": "stockroom_app",
+    "scheme": "postgresql"
+  },
+  "caching": {
+    "disabled": true
+  }
+}

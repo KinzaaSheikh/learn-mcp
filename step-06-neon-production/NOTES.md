@@ -119,3 +119,9 @@ Lesson: test a tool the way the model sees it. Everything the model needs for it
 ### Not a bug: SO-01245
 
 SO-01245 is dated 30 October but has the highest number in the demo data, so it shows on page 2, not page 1. It is the same in all three companies: the demo data has an order entered late, and the list is sorted by date, not by number.
+
+## Reflection
+
+- **What I learned:** This was a loaded step: a whole working database and how it works in production, how roles and privileges work, and what row-level security is.
+- **What was hard and how I got past it:** Understanding roles and how privileges work was deceptively hard. At first I thought it would all be easy to grasp, but little made sense when I was the one deciding, so I kept asking Claude to drill me with questions and kept learning.
+- **What I will learn next on my own:** I want to learn properly how Postgres works, in fact how it worked before the whole idea of delegating everything to AI came around.
