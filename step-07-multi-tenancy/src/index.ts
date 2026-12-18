@@ -1,6 +1,6 @@
 import { requireMcpAuth } from "@better-auth/mcp";
 import { createMcpHandler } from "agents/mcp/server";
-import { auth } from "./auth";
+import { createAuth } from "./auth";
 import { mcpResourceUrl } from "./auth/build-auth";
 import { renderAuthPage } from "./auth/pages";
 import { safeError } from "./db/safe-error";
@@ -50,7 +50,7 @@ function forbidden(reason: string): Response {
  */
 function protectedMcp(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const handler = requireMcpAuth(
-    auth,
+    createAuth(),
     async (verifiedRequest, claims) => {
       let result;
       try {
@@ -79,7 +79,7 @@ export default {
     // registration). The discovery documents MCP clients look for first live under
     // /.well-known/ (oauth-protected-resource and oauth-authorization-server).
     if (pathname.startsWith("/api/auth/") || pathname.startsWith("/.well-known/")) {
-      return auth.handler(request);
+      return createAuth().handler(request);
     }
     // The pages a person sees while connecting the server from Claude or ChatGPT.
     const page = renderAuthPage(pathname);

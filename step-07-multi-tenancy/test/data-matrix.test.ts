@@ -34,9 +34,9 @@ let bilal: Connection;
 let aminaCustomerId: number;
 let aminaCustomerNames: string[];
 // Every table keyed by company, for the catalog rules: the business tables plus public.tenants
-// (step 7), which records each company's tier. It has a row only for enterprise companies, so it
-// stays out of the row matrix below; test/tenant-router.test.ts covers its rows.
-const COMPANY_TABLES = [...BUSINESS_TABLES, "public.tenants"];
+// and public.company_settings (step 7). Not every company has a row in them, so they stay out of
+// the row matrix below; test/tenant-router.test.ts and test/company-tools.test.ts cover their rows.
+const COMPANY_TABLES = [...BUSINESS_TABLES, "public.tenants", "public.company_settings"];
 
 const admin = async <T>(sql: string, params: unknown[] = []) => withClient(adminUrl(), async (c) => (await c.query(sql, params)).rows as T[]);
 

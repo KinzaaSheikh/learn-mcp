@@ -42,6 +42,14 @@ export default defineConfig(({ mode }) => ({
 			HYPERDRIVE_ENTERPRISE_DEMO: bindings.hyperdrive({
 				id: "c62871dff83347bfb033398218d6bf3c",
 			}),
+			// A read-through cache of per-company settings (Neon stays the source of truth). Every key
+			// is built with tenantKey(ctx, ...), so it starts with org:<orgId>: and two companies can
+			// never share an entry. KV can be up to a minute stale in other locations after a write or
+			// delete, which is fine for settings. Created with:
+			// cf kv namespaces create --title learn-mcp-step-07-cache. Local dev and tests use a local copy.
+			CACHE: bindings.kv({
+				id: "77b7ee0484c74018bd14e4bf6192b9a3",
+			}),
 			// Better Auth's database: users, sessions, companies, members and OAuth clients. Auth data only;
 			// business data goes to Neon from step 5. This step's own database, never another step's.
 			// Created with: cf d1 create --name learn-mcp-step-07-auth. Local dev and tests use a local copy.

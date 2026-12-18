@@ -1,7 +1,9 @@
 # Tenancy decision record: Stockroom sales server (step 07)
 
-Status: **decided**, 2026-12-17. Built so far: the tenant context and helpers (prompt 3) and the
-tenants table and router (prompt 4); see "How it is built" below. Prompts 5 to 7 still to come.
+Status: **decided**, 2026-12-17. Built so far: the tenant context and helpers (prompt 3), the
+tenants table and router (prompt 4), and the company tools (prompt 5); see "How it is built"
+below, plus optional per-company SSO (prompt 6) and the cross-tenant suite (prompt 7), whose
+results are under "Cross-tenant test results".
 
 ## Context
 
@@ -120,7 +122,7 @@ a missing one. Resource lists and reads that depend on the caller return `cacheS
 | `scripts/seed-my-company.ts`, `scripts/sql.ts` | Take the company as an explicit argument (operator tools). They set it per transaction or per private session, and never run in the Worker. |
 | `scripts/connector-login.ts` | Run once per database, so each dedicated database gets its own `stockroom_app` password. |
 
-## How it is built (prompts 3 and 4)
+## How it is built (prompts 3 to 5)
 
 - **Tenant context** (`src/tenant/context.ts`): `{ orgId, userId, role, tier, databaseBinding,
   requestId }`, resolved once per request in `src/index.ts`. Membership and role are re-read
@@ -144,13 +146,137 @@ a missing one. Resource lists and reads that depend on the caller return `cacheS
   database). To cache it later in KV under `tenantKey(ctx, "placement")`, the cache must be
   cleared when `npm run tenant:tier` runs.
 
+- **Company settings** (`db/migrations/0011_company_settings.sql`, `src/company/settings.ts`):
+  one row per company in Neon, under row-level security and through the router, so an
+  enterprise company's settings live in its own database. No shared default: a company with no
+  row is told so, and the first update must set all three. Cached in Workers KV under
+  `tenantKey(ctx, "settings")` (`org:<orgId>:settings`), filled on read and deleted after each
+  update commits. KV can be up to a minute stale in other locations after the delete.
+- **Company tools** (`src/tools/company.ts`): `list_my_companies` (lists memberships and says to
+  reconnect to work in another; nothing switches), `get_company_settings`, and the admin-only
+  `update_company_settings`, `invite_member` and `remove_member`, which answer a member with a
+  403-style error. Invite and remove write through Better Auth's database adapter, always for the
+  company in the tenant context, and check the admin role themselves, because the organization
+  plugin's endpoints need a browser session, not the connector's token. Members are named by
+  email, never by user ID.
+- **Removing a member** deletes the membership, cancels open invitations to that email, deletes
+  the person's refresh tokens and remembered consents for this company, and clears it from their
+  sessions. Their next call is refused, because membership is re-read on every request. An admin
+  can't remove themselves, so a company always keeps at least one admin. "Not a member" reads
+  the same whether the email has no account or belongs to another company.
+- **Company picker** (`/select-company`): a user in several companies picks one between sign-in
+  and consent; the token then speaks for that company for its whole life. Membership is checked
+  when the pick is made (the plugin's set-active), again when the token's company is decided, and
+  on every request. On returning from the picker the choice is final (`isContinuation`), so the
+  page can't loop.
+
+## Per-company single sign-on (prompt 6, optional)
+
+**What it does.** Better Auth's SSO plugin (`@better-auth/sso`, in `src/auth/build-auth.ts`)
+lets one company link its own OIDC identity provider (Okta, Microsoft Entra ID, Google
+Workspace, Auth0...) or SAML provider to its organization. Staff then choose "sign in with your
+company" on `/sign-in`, type their work email, sign in at their company's provider, and land in
+that company with the **member** role.
+
+**How a company links its provider.** A company admin, signed in to the server in a browser,
+calls `POST /api/auth/sso/register` with their `organizationId`, a `providerId`, the provider's
+`issuer`, the email `domain`, and `oidcConfig` (client ID and secret, issued by their IdP for the
+redirect URI `<server>/api/auth/sso/callback/<providerId>`). The server refuses a registration
+that names no company, and the plugin refuses anyone who isn't an admin of that company. The
+domain must then be proven: `POST /api/auth/sso/request-domain-verification` gives a token for a
+DNS TXT record at `_better-auth-token-<providerId>.<domain>`, and `POST /api/auth/sso/verify-domain`
+checks it. Until then nobody can sign in through the provider, so one company can't claim
+another's domain and catch its staff's sign-ins.
+
+**What decides the company.** Only the provider the person actually signed in through, never
+their email's domain. Someone who signs up with a password and an `@client.com` address gets
+their own personal company, not the client's; a test proves it. Staff who arrive through SSO get
+no personal company: the session hook sees the SSO callback and makes the linked company active.
+
+**What decides the role.** This server, not the identity provider. Everyone provisioned through
+SSO starts as a member, whatever groups the IdP sends; an admin promotes people here. Someone
+already in the company keeps their role, and someone with an open invitation accepts it instead.
+Removing someone in this server takes effect on their next call, even if their IdP account is
+still active; disabling them in the IdP stops their next sign-in.
+
+**How this differs from the step 4 SSO setup.** Step 4's optional SSO (which this fork didn't
+build) answers only *who is this person?*: a provider not tied to any company, so a person who
+signed in through it landed in their own personal company like any new user, and someone had to
+add them to the right company by hand. Here the provider belongs to one company's organization:
+registering it needs that company's admin, its domain must be verified, and signing in through it
+puts the person straight into that company as a member. SSO still proves identity only; company
+membership, role and every data check stay in this server, re-read on every request.
+
+**When someone belongs to two companies.** For example, an accountant on Company A's staff (A's
+SSO) who is also invited into Company B, or a consultant with a password account in two companies:
+- They have **one account** (one email) with **two memberships**, and a role in each.
+- Each provider provisions only into its own company: A's IdP can never add them to B.
+- When they connect the server from Claude or ChatGPT, the **company picker** asks which company
+  this connection is for. The token then speaks for that one company for its whole life, and every
+  tool works only there. To work in the other company, they disconnect and reconnect and pick it
+  (`list_my_companies` tells them so). Two connections, one per company, can exist side by side.
+- Signing in through A's SSO proves who they are for both companies, but does not make A's
+  company the only choice: membership, not the sign-in method, decides what they can pick.
+- If B removes them, only B's access ends; A's connection keeps working.
+
+**Limits.**
+- The full OIDC round trip needs a real identity provider and isn't covered by the automated
+  tests. They cover registration (company admin only, always linked to a company), the landing
+  logic for an SSO callback, and that an email domain alone gives no access. Test the round trip
+  by hand with a free developer tenant (for example Okta or Auth0) before relying on it.
+- The plugin stores each provider's client secret in D1 as given, not encrypted, so D1 access must
+  be treated as access to those secrets.
+- An identity provider that sends `email_verified` marks the user's email verified, which is what
+  lets SSO staff accept invitations without `npm run user:verify`.
+
 ## Cross-tenant test results
 
-To be filled in by prompt 7 (`test/tenancy/`).
+Run on 2026-12-18 with `npm test` in the Workers runtime against real Postgres (two test
+databases, one shared and one dedicated). The suite is `test/tenancy/cross-tenant.test.ts`:
+**26 of 26 attacks refused.** The whole run was 21 files and 287 tests, all passing.
+
+**Set-up.** Company **A** is on the shared tier (the shared tables, `HYPERDRIVE`). Company **B** is on
+the enterprise tier (its own database, `HYPERDRIVE_ENTERPRISE_DEMO`). Company **N** is a second
+shared-tier company in the same tables as A, because a guessed ID only means something between
+companies whose rows share a table. Each gets the demo data plus markers only it has: a renamed
+customer, its own sales threshold, its admin's email, its company and user IDs. An attack fails
+if any victim marker appears anywhere in a reply, or if anything of the victim's changes.
+
+| Attack | Directions | Result |
+| --- | --- | --- |
+| Every read tool (who_am_i, list_company_members, list_my_companies, describe_schema, get_company_settings, list_orders, get_sales_summary three ways, all 10 answer_business_question questions, all 3 compare_designs questions) | A→B, B→A, A→N | Refused: no victim marker in any reply |
+| The victim's company or user ID as an argument (`org_id`, `orgId`, `organizationId`, `user_id`, `tenant`) on every one of the 13 tools | A→B, B→A, A→N | Refused: strict input schemas reject the call |
+| A guessed ID: create_order with the victim's real customer_id | A→B, B→A, A→N | Refused. In the same tables (A→N) it gets the same "not found" as a made-up ID; the victim's orders are unchanged in every direction |
+| Settings: overwrite them, read them from Neon, read the victim's KV entry | A→B, B→A, A→N | Refused: only the attacker's own row and `org:<orgId>:settings` key change; the victim's KV entry and settings are untouched |
+| People: remove the victim's admin by email, list the victim's members | A→B, B→A, A→N | Refused: "No member of your company…" (the same as for an unknown email); the victim's admin still works |
+| Note and resource URIs: `resources/list`, and `resources/read` on note://, stockroom://, ui:// and kv:// URIs naming B | A→B | Refused: no resources are registered, every read is an error that reveals nothing |
+| Prompts: `prompts/list`, and `prompts/get` with guessed names and B's ID | A→B | Refused: no prompts are registered |
+| KV keys | A→B, B→A, A→N | Refused: no tool takes a key; every key is `tenantKey(ctx, …)`, and a hostile part can't leave the company's prefix (unit test) |
+| A query with its WHERE clause removed, as stockroom_app, on all 13 company tables | A in shared, A in B's database, B in both, no company | Refused by row-level security alone: A sees only A, B sees only B, A sees nothing in B's database, and nothing at all is visible with no company set |
+| Switching to a company the user isn't in: picking B on the company picker, and B written into A's session behind the server's back | A→B | Refused: set-active refuses, and the server re-checks membership before deciding the token's company, so it sends A back to the picker, where B isn't offered |
+| A tool that switches company | A | None exists: list_my_companies only says to reconnect, and who_am_i still shows A |
+| Access after removal: A's admin joins B, connects to B, and B removes them | A→B | Refused on the very next call with the same token ("no longer a member"); A's own connection still works, and connecting to B again fails |
+
+**Does the suite catch a real leak?** I planted one bug: the settings cache key without the company
+(`"settings"` instead of `tenantKey(ctx, "settings")`). The suite failed straight away, with
+"get_company_settings leaked 111111.11" (company A's threshold, shown to another company). Then I
+reverted the change. Every check above is meant to fail the same way if its boundary breaks.
+
+**Not covered here.** The full SSO round trip with a real identity provider (see "Per-company
+single sign-on"). Timing differences between companies, which are accepted at this size
+(Decision). Background work (queues, Workflows, tasks and events), which arrives in steps 12 to 15
+with the TenantEnvelope; this suite will grow with it.
 
 ## Limits written down
 
-- Invitations: the server sends no email, so an invitation is accepted only by a signed-in user
-  whose verified email matches it (prompt 5).
+- **Invitations need a verified email.** The server sends no email, so nothing it does proves
+  that a person owns the address they signed up with. An invitation is therefore accepted only on
+  the server's signed-in page (`/accept-invitation`), only by a user whose email matches the
+  invitation, and only if that email is verified (`requireEmailVerificationOnInvitation` in the
+  organization plugin). Email-and-password sign-up never marks an email verified here, so until
+  the server can send email (or a company signs in through its own identity provider, prompt 6),
+  an operator must confirm the address with the person out of band and then run
+  `npm run user:verify -- <email>`. The admin sends the accept link themselves; it is valid for
+  7 days and works only for the invited address.
 - A removed member's access ends on their next call, because membership is re-read on every
   request. Their token stays valid until it expires but is refused at `/mcp`.

@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { registerAnswerBusinessQuestion } from "./tools/answer-business-question";
+import { registerCompanyTools } from "./tools/company";
 import { registerCompareDesigns } from "./tools/compare-designs";
 import { registerCreateOrder } from "./tools/create-order";
 import { registerDescribeSchema } from "./tools/describe-schema";
@@ -28,6 +29,9 @@ import { registerWhoAmI } from "./tools/who-am-i";
  * - get_sales_summary: totals by month, product or customer for a date range
  * - create_order: the first write: validated, one transaction, prices copied from the catalog
  *
+ * Step 7 adds the company tools (src/tools/company.ts): list_my_companies, get_company_settings,
+ * and the admin-only update_company_settings, invite_member and remove_member.
+ *
  * And from step 4:
  * - who_am_i: the tenant context every handler reads with getTenant() (src/tenant/context.ts)
  * - list_company_members: admin-only, from the auth database
@@ -43,6 +47,7 @@ export function createServer(): McpServer {
   registerCreateOrder(server);
   registerWhoAmI(server);
   registerListCompanyMembers(server);
+  registerCompanyTools(server);
 
   return server;
 }

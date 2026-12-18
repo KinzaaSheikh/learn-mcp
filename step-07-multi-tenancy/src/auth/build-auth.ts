@@ -1,6 +1,8 @@
 import { cimd } from "@better-auth/cimd";
 import { mcp } from "@better-auth/mcp";
+import { sso } from "@better-auth/sso";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { jwt } from "better-auth/plugins/jwt";
 import { organization } from "better-auth/plugins/organization";
 import { adminAc, memberAc } from "better-auth/plugins/organization/access";
@@ -10,7 +12,20 @@ import { createCimdFetch } from "./cimd-fetch";
 type HookAdapter = {
 	create<T>(args: { model: string; data: Record<string, unknown> }): Promise<T>;
 	findOne<T>(args: { model: string; where: { field: string; value: string }[] }): Promise<T | null>;
+	count(args: { model: string; where: { field: string; value: string }[] }): Promise<number>;
 };
+
+/** Whether the user belongs to the company right now. */
+async function isMemberOf(adapter: HookAdapter, userId: string, orgId: string): Promise<boolean> {
+	const row = await adapter.findOne<{ id: string }>({
+		model: "member",
+		where: [
+			{ field: "userId", value: userId },
+			{ field: "organizationId", value: orgId },
+		],
+	});
+	return row !== null;
+}
 
 export type AuthConfig = {
 	/**
@@ -56,6 +71,24 @@ async function findOrCreatePersonalCompany(adapter: HookAdapter, userId: string)
 		data: { organizationId: company.id, userId, role: "admin", createdAt: now },
 	});
 	return company.id;
+}
+
+/**
+ * If this session is being created by an SSO sign-in through a provider linked to a company,
+ * that company's ID. The SSO plugin adds the membership (as a member) right AFTER it creates the
+ * session, so the session hook below must already know which company the person is landing in.
+ * Only the provider the person actually signed in through counts, never their email's domain:
+ * someone who signs up with a password and a company's domain gets no access to that company.
+ */
+export async function ssoCompanyFor(adapter: HookAdapter, context: unknown): Promise<string | null> {
+	const ctx = context as { path?: string; params?: { providerId?: string } } | null | undefined;
+	const providerId = ctx?.params?.providerId;
+	if (!providerId || !ctx?.path?.startsWith("/sso/")) return null;
+	const provider = await adapter.findOne<{ organizationId: string | null }>({
+		model: "ssoProvider",
+		where: [{ field: "providerId", value: providerId }],
+	});
+	return provider?.organizationId ?? null;
 }
 
 /** The MCP endpoint every access token is bound to (its audience). */
@@ -125,8 +158,12 @@ export function buildAuth(config: AuthConfig) {
 		databaseHooks: {
 			session: {
 				create: {
-					before: async (session) => {
+					before: async (session, context) => {
 						const adapter = await getAdapter();
+						// Staff signing in through their company's SSO land in that company, and get no
+						// personal company of their own.
+						const ssoCompany = await ssoCompanyFor(adapter, context);
+						if (ssoCompany) return { data: { ...session, activeOrganizationId: ssoCompany } };
 						const orgId = await findOrCreatePersonalCompany(adapter, session.userId);
 						// The OAuth flow later copies this into the access token (see
 						// customAccessTokenClaims), so the company is fixed when a client connects.
@@ -134,6 +171,20 @@ export function buildAuth(config: AuthConfig) {
 					},
 				},
 			},
+		},
+
+		// Registering an SSO provider must name the company it is for. The SSO plugin itself checks
+		// that the caller is an admin of that company; a provider linked to no company would let
+		// anyone with a session add a way to sign in that no company controls.
+		hooks: {
+			before: createAuthMiddleware(async (ctx) => {
+				if (ctx.path === "/sso/register") {
+					const body = ctx.body as { organizationId?: unknown } | undefined;
+					if (typeof body?.organizationId !== "string" || body.organizationId === "") {
+						throw new APIError("BAD_REQUEST", { message: "An SSO provider must be linked to your company: send organizationId." });
+					}
+				}
+			}),
 		},
 
 		plugins: [
@@ -145,6 +196,27 @@ export function buildAuth(config: AuthConfig) {
 				// Companies are created by the sign-up hook above, not by users through the API,
 				// so nobody can make extra companies by calling /api/auth/organization/create.
 				allowUserToCreateOrganization: false,
+				// Invitations are made by the invite_member tool and accepted on /accept-invitation,
+				// through the plugin's accept endpoint, which already insists that the signed-in user's
+				// email matches the invitation. The server sends no email, so nothing proves that
+				// address belongs to the person signing in: this also requires the email to be
+				// verified (TENANCY.md, "Limits written down").
+				requireEmailVerificationOnInvitation: true,
+			}),
+
+			// Single sign-on with a company's own identity provider (OIDC or SAML), linked to that
+			// company's organization (step 7, prompt 6; TENANCY.md). A company admin registers the
+			// provider with POST /api/auth/sso/register and their organizationId. Staff who then sign
+			// in through it are added to that company with the member role: never admin, whatever the
+			// identity provider says, because the role is ours to decide. An admin promotes people in
+			// this server, not in the IdP. Someone already in the company keeps their role, and
+			// someone with an open invitation accepts it instead.
+			sso({
+				organizationProvisioning: { defaultRole: "member", getRole: async () => "member" },
+				// The provider's domain (for example stockroom-client.com) must be proven with a DNS
+				// TXT record before anyone can sign in through it, so one company can't register
+				// another company's domain and catch its staff's sign-ins.
+				domainVerification: { enabled: true },
 			}),
 
 			// Signs access tokens as JWTs and publishes the public keys (JWKS), so the /mcp
@@ -160,16 +232,33 @@ export function buildAuth(config: AuthConfig) {
 				loginPage: "/sign-in",
 				consentPage: "/consent",
 				// After sign-in and before consent, decide which company this connection is for.
-				// Each user has one company for now, so no picker is shown; a user with no
-				// company is sent to a page that explains the problem.
+				// A user in several companies picks one on /select-company (the plugin's set-active
+				// endpoint, which checks membership, then /oauth2/continue). A user in one company
+				// goes straight on. A user in none sees a page that explains the problem.
 				postLogin: {
 					page: "/select-company",
-					shouldRedirect: ({ session }) => !session.activeOrganizationId,
+					shouldRedirect: async ({ session, isContinuation }) => {
+						const orgId = session.activeOrganizationId;
+						if (typeof orgId !== "string" || orgId === "") return true;
+						const adapter = await getAdapter();
+						// The active company must be one the user still belongs to, picked or not.
+						if (!(await isMemberOf(adapter, session.userId, orgId))) return true;
+						// Back from the picker: the choice is made. Asking again here is what makes a
+						// picker loop forever.
+						if (isContinuation) return false;
+						const companies = await adapter.count({ model: "member", where: [{ field: "userId", value: session.userId }] });
+						return companies > 1;
+					},
 					// Consent is remembered per company, and this value reaches customAccessTokenClaims.
-					consentReferenceId: ({ session }) => {
+					// Membership is checked once more here, when the token's company is decided, so a
+					// hand-made request can't name a company the user isn't in.
+					consentReferenceId: async ({ session }) => {
 						const orgId = session.activeOrganizationId;
 						if (typeof orgId !== "string" || orgId === "") {
 							throw new Error("This account belongs to no company, so it can't connect.");
+						}
+						if (!(await isMemberOf(await getAdapter(), session.userId, orgId))) {
+							throw new Error("You are not a member of the company this connection is for.");
 						}
 						return orgId;
 					},

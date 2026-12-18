@@ -117,7 +117,7 @@ async function startFlowWithoutSession(): Promise<URL> {
 }
 
 describe("sign-in pages", () => {
-	it.each(["/sign-in", "/consent", "/select-company"])("serves %s with a strict Content-Security-Policy and no framing", async (path) => {
+	it.each(["/sign-in", "/consent", "/select-company", "/accept-invitation", "/sign-out"])("serves %s with a strict Content-Security-Policy and no framing", async (path) => {
 		const response = await worker.fetch(`${BASE}${path}`);
 		expect(response.status).toBe(200);
 		expect(response.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
@@ -158,5 +158,30 @@ describe("sign-in pages", () => {
 		expect(signUpResponse.status).toBe(200);
 		const { url } = (await signUpResponse.json()) as { url?: string };
 		expect(new URL(url ?? "", BASE).pathname).toBe("/consent");
+	});
+});
+
+describe("using another account", () => {
+	it("signs the browser out, so the next connection asks who is signing in", async () => {
+		const cookie = await signUp(`switcher-${crypto.randomUUID()}@example.com`, "Switcher");
+		// What the consent page's "Not you? Use another account" link sends.
+		const out = await worker.fetch(`${BASE}/api/auth/sign-out`, {
+			method: "POST",
+			headers: { "content-type": "application/json", origin: BASE, cookie },
+			body: "{}",
+		});
+		expect(out.status).toBe(200);
+		const session = await worker.fetch(`${BASE}/api/auth/get-session`, { headers: { cookie } });
+		expect(await session.json()).toBeNull();
+		// Starting a connection now goes to /sign-in, not straight to consent as the old account.
+		const signIn = await startFlowWithoutSession();
+		expect(signIn.pathname).toBe("/sign-in");
+	});
+
+	it("shows the switch link on the consent page and the company picker", async () => {
+		for (const path of ["/consent", "/select-company"]) {
+			const html = await (await worker.fetch(`${BASE}${path}`)).text();
+			expect(html, path).toContain("Not you? Use another account");
+		}
 	});
 });

@@ -45,19 +45,32 @@ export function connectionStringFor(bindingName: string): string {
 /**
  * Opens a transaction on `bindingName`'s database with the company set for that transaction
  * only (book lesson 19.9), runs `work`, and commits, or rolls back if `work` throws.
+ *
+ * Each transaction writes one log line naming the company and the binding it went through
+ * (never a connection string, SQL or rows), so the Worker's logs show which database every
+ * company's queries reached: `cf workers tail`, or Observability in the Cloudflare dashboard.
  */
-export async function inTenantTransaction<T>(bindingName: string, orgId: string, work: (client: Client) => Promise<T>): Promise<T> {
+export async function inTenantTransaction<T>(
+	bindingName: string,
+	orgId: string,
+	work: (client: Client) => Promise<T>,
+	purpose: "data" | "placement" = "data",
+): Promise<T> {
 	if (!orgId) throw new Error("tenant router: no company");
+	const log = (outcome: "commit" | "rollback") =>
+		console.log(JSON.stringify({ event: "tenant_transaction", org_id: orgId, database: bindingName, purpose, outcome }));
 	return withClient(connectionStringFor(bindingName), async (client) => {
 		await client.query("begin");
 		try {
 			await client.query("select set_config('app.tenant_id', $1, true)", [orgId]);
 			const result = await work(client);
 			await client.query("commit");
+			log("commit");
 			return result;
 		} catch (error) {
 			// If the connection itself broke, rollback fails too; report the original error.
 			await client.query("rollback").catch(() => {});
+			log("rollback");
 			throw error;
 		}
 	});
@@ -75,7 +88,7 @@ export async function lookupPlacement(orgId: string): Promise<Placement> {
 			[orgId],
 		);
 		return rows[0];
-	});
+	}, "placement");
 	if (!row) return SHARED;
 	if (row.tier === "shared") return SHARED;
 	if (row.tier === "enterprise" && row.database_binding && BINDING_NAME.test(row.database_binding)) {

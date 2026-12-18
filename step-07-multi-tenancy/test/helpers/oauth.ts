@@ -49,6 +49,7 @@ export async function signUp(email: string, name = "Test User"): Promise<string>
 export async function authorize(
 	cookie: string,
 	resource: string | null = `${BASE}/mcp`,
+	pickCompany?: string,
 ): Promise<{ accessToken: string; claims: Record<string, unknown> }> {
 	// 1. Register a client. (Claude and ChatGPT use a Client ID Metadata Document instead, which
 	//    would need a real HTTPS URL to fetch; Dynamic Client Registration needs no network.)
@@ -80,7 +81,18 @@ export async function authorize(
 	const authorizeResponse = await worker.fetch(
 		new Request(`${BASE}/api/auth/oauth2/authorize?${query}`, { headers: { cookie }, redirect: "manual" }),
 	);
-	const consentUrl = new URL(authorizeResponse.headers.get("location") ?? "", BASE);
+	let consentUrl = new URL(authorizeResponse.headers.get("location") ?? "", BASE);
+	// A user in several companies is sent to the company picker first: pick, as the page does
+	// (set-active, then /oauth2/continue), and carry on to consent.
+	if (consentUrl.pathname === "/select-company") {
+		if (!pickCompany) throw new Error("This user belongs to several companies: pass pickCompany to authorize().");
+		await expectOk(await postJson("/api/auth/organization/set-active", { organizationId: pickCompany }, cookie), "picking a company");
+		const continued = await expectOk(
+			await postJson("/api/auth/oauth2/continue", { postLogin: true, oauth_query: consentUrl.search.slice(1) }, cookie),
+			"continuing after the picker",
+		);
+		consentUrl = new URL(((await continued.json()) as { url: string }).url, BASE);
+	}
 	if (consentUrl.pathname !== "/consent") throw new Error(`Expected a redirect to /consent, got ${consentUrl}`);
 
 	// 3. Consent, exactly as the /consent page's Allow button does.
